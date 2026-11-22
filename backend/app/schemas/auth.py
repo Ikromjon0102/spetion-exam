@@ -4,6 +4,8 @@ from pydantic import BaseModel
 class ClassOut(BaseModel):
     id: int
     display_name: str
+    school_id: int | None = None
+    school_name: str | None = None
 
     class Config:
         from_attributes = True

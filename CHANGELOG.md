@@ -7,6 +7,16 @@ Versiya raqamlari ish bosqichlariga qarab qo'yilgan (rasmiy release tag emas).
 
 ---
 
+## Ko'p tashkilotli exam + ERP integratsiyasi (2026-11-22, lokal)
+- **Ko'p tashkilot**: bitta platformada bir nechta maktab/o'quv markaz (`schools`); har sinf (va u orqali imtihon, natija) o'z maktabiga tegishli. Migratsiya kerak emas (jadval va `school_id` avvaldan bor).
+- `GET/POST /api/v1/admin/schools`; `POST /admin/classes` ixtiyoriy `school_id` oladi (berilmasa birinchi maktab, avvalgidek); sinf javoblarida `school_id`/`school_name`; bir xil `5-A` boshqa maktabda alohida bo'lishi mumkin.
+- O'quvchi kirishida sinf ro'yxati maktab bo'yicha guruhlanadi (bittadan ko'p maktab bo'lsa); admin sinf yaratishda maktab tanlaydi.
+- **ERP uchun o'qish API'si** `/api/v1/integration/*` (`ERP_API_KEY`; bo'sh bo'lsa o'chiq): o'quvchilar (maktab bilan) va o'quvchi dinamikasi (reytingsiz).
+- Hali yo'q: ustoz/admin ko'rinishini maktab bo'yicha cheklash (hozir admin hamma maktabni ko'radi, ustoz o'z sinflarini).
+- Testlar: 245 ta.
+
+---
+
 ## v2.3 — Sinf natijalari va dinamikasi (2026-noyabr)
 - **Sinf natijalari** sahifasi (`Sinf → Sinf natijalari`): butun sinf bitta jadvalda — o'quvchilar qator, har bir imtihon va fan ustun, Jami %, o'rin, pastda sinf o'rtachasi.
 - Davrni tanlash: Bugun, oxirgi 7 kun, 1–4-chorak, butun yil yoki sanadan–sanagacha. Rasm sifatida yuklab olish (Telegram uchun) va chop etish.

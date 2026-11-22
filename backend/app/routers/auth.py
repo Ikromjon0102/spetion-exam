@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.db.base import get_db
 from app.dependencies import get_current_user
-from app.models.org import Class
+from app.models.org import Class, School
 from app.models.user import User, UserRole
 from app.schemas.auth import ChangePasswordRequest, ClassOut, LoginRequest, MeOut, RefreshRequest, TokenPair
 
@@ -14,7 +14,8 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 @router.get("/classes", response_model=list[ClassOut])
 def list_classes(db: Session = Depends(get_db)):
-    return db.query(Class).order_by(Class.grade_level, Class.label).all()
+    rows = db.query(Class, School.name).join(School, School.id == Class.school_id).order_by(School.id, Class.grade_level, Class.label).all()
+    return [ClassOut(id=c.id, display_name=c.display_name, school_id=c.school_id, school_name=name) for c, name in rows]
 
 
 @router.post("/login", response_model=TokenPair)

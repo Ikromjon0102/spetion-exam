@@ -40,11 +40,28 @@ class ClassCreate(BaseModel):
     grade_level: int
     label: str
     display_name: str
+    # Optional: which school/organization the class belongs to (default: the
+    # first school — the single-school behaviour). Several schools = several
+    # organizations (maktab, o'quv markaz...) sharing one exam platform.
+    school_id: int | None = None
+
+
+class SchoolCreate(BaseModel):
+    name: str
+
+
+class SchoolOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    class_count: int = 0
 
 
 class ClassOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    school_id: int | None = None
+    school_name: str | None = None
     grade_level: int
     label: str
     display_name: str

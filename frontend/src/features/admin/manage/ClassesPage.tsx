@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createClass, listAdminClasses, listMyAssignments, type ClassOut } from "../../../api/adminApi";
+import { createClass, listAdminClasses, listMyAssignments, listSchools, type ClassOut, type SchoolOut } from "../../../api/adminApi";
 import { useAuth } from "../../../auth/AuthContext";
 import { AdminLayout, Badge, Button, EmptyState, ListRow, Modal } from "../../../components/ui";
 import { useLanguage } from "../../../i18n/LanguageContext";
@@ -16,6 +16,8 @@ export default function ClassesPage() {
   const [grade, setGrade] = useState("");
   const [label, setLabel] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [schools, setSchools] = useState<SchoolOut[]>([]);
+  const [schoolId, setSchoolId] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const { t } = useLanguage();
@@ -31,6 +33,7 @@ export default function ClassesPage() {
 
   useEffect(() => {
     reload();
+    if (isAdmin) listSchools().then(setSchools).catch(() => setSchools([]));
     if (!isAdmin && user) {
       const ids = new Set(user.homeroom_class_ids);
       listMyAssignments()
@@ -48,7 +51,7 @@ export default function ClassesPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await createClass({ grade_level: Number(grade), label, display_name: displayName });
+      await createClass({ grade_level: Number(grade), label, display_name: displayName, school_id: schoolId === "" ? undefined : schoolId });
       setGrade("");
       setLabel("");
       setDisplayName("");
@@ -152,6 +155,16 @@ export default function ClassesPage() {
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title={t("adminClasses.addTitle")}>
         <form onSubmit={handleSubmit} className="stack">
+          {schools.length > 1 && (
+            <select className="sp-select" value={schoolId} onChange={(e) => setSchoolId(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("adminClasses.school")}>
+              <option value="">{t("adminClasses.school")}</option>
+              {schools.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "var(--space-3)" }}>
             <input
               className="sp-input"

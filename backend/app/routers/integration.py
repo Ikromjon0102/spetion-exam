@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.db.base import get_db
+from app.models.org import School
 from app.models.user import Student
 from app.schemas.dynamics import DynamicsOut
 from app.services import dynamics_service
@@ -30,6 +31,7 @@ def require_erp_key(x_integration_key: str | None = Header(default=None)) -> Non
 
 @router.get("/students", dependencies=[Depends(require_erp_key)])
 def list_students(db: Session = Depends(get_db)):
+    schools = dict(db.query(School.id, School.name).all())
     rows = db.query(Student).options(joinedload(Student.user), joinedload(Student.klass)).all()
     return [
         {
@@ -37,6 +39,8 @@ def list_students(db: Session = Depends(get_db)):
             "full_name": s.user.full_name,
             "username": s.user.username,
             "class_name": s.klass.display_name,
+            "school_id": s.klass.school_id,
+            "school_name": schools.get(s.klass.school_id),
             "is_active": s.user.is_active,
         }
         for s in rows

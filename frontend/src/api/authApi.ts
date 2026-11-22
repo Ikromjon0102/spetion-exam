@@ -3,6 +3,8 @@ import { apiClient } from "./client";
 export interface ClassOut {
   id: number;
   display_name: string;
+  school_id?: number | null;
+  school_name?: string | null;
 }
 
 export interface TokenPair {

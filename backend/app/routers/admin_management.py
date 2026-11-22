@@ -6,6 +6,7 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.security import hash_password
@@ -16,6 +17,8 @@ from app.models.exam import Exam
 from app.models.org import AcademicYear, Class, School
 from app.models.user import Student, Subject, Teacher, TeacherClassSubject, User, UserRole
 from app.schemas.admin_management import (
+    SchoolCreate,
+    SchoolOut,
     ClassCreate,
     ClassDetailOut,
     ClassOut,
@@ -54,7 +57,9 @@ def _slugify_username(full_name: str) -> str:
     return s or "student"
 
 
-def _class_out(db: Session, klass: Class, homerooms: dict[int, Teacher] | None = None) -> ClassOut:
+def _class_out(
+    db: Session, klass: Class, homerooms: dict[int, Teacher] | None = None, schools: dict[int, str] | None = None
+) -> ClassOut:
     # `homerooms` lets a list endpoint resolve every class's homeroom teacher
     # in one query instead of two per class (teacher row + its user row).
     if klass.homeroom_teacher_id is None:
@@ -63,8 +68,15 @@ def _class_out(db: Session, klass: Class, homerooms: dict[int, Teacher] | None =
         homeroom = homerooms.get(klass.homeroom_teacher_id)
     else:
         homeroom = db.get(Teacher, klass.homeroom_teacher_id)
+    if schools is not None:
+        school_name = schools.get(klass.school_id)
+    else:
+        school = db.get(School, klass.school_id)
+        school_name = school.name if school else None
     return ClassOut(
         id=klass.id,
+        school_id=klass.school_id,
+        school_name=school_name,
         grade_level=klass.grade_level,
         label=klass.label,
         display_name=klass.display_name,
@@ -149,12 +161,17 @@ def _assignment_out(db: Session, link: TeacherClassSubject) -> TeacherAssignment
     )
 
 
-def _get_or_create_default_context(db: Session) -> tuple[School, AcademicYear]:
+def _get_or_create_default_context(db: Session, school_id: int | None = None) -> tuple[School, AcademicYear]:
     """v1 is single-tenant/single-year (docs/spec.md section 1.1) — classes
     are created against "the" school and "the" current academic year
     without the admin needing to manage those separately. Lazily creates
     them on first use, mirroring scripts/seed_school_data.py."""
-    school = db.query(School).first()
+    if school_id is not None:
+        school = db.get(School, school_id)
+        if school is None or not school.is_active:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Maktab topilmadi")
+    else:
+        school = db.query(School).order_by(School.id).first()
     if school is None:
         school = School(name="Spetion School")
         db.add(school)
@@ -177,6 +194,25 @@ def _get_or_create_default_context(db: Session) -> tuple[School, AcademicYear]:
     return school, year
 
 
+@router.get("/schools", response_model=list[SchoolOut])
+def list_schools(db: Session = Depends(get_db), _user: User = Depends(require_role("admin", "teacher"))):
+    counts = dict(db.query(Class.school_id, func.count(Class.id)).group_by(Class.school_id).all())
+    return [SchoolOut(id=s.id, name=s.name, class_count=counts.get(s.id, 0)) for s in db.query(School).filter_by(is_active=True).order_by(School.id)]
+
+
+@router.post("/schools", response_model=SchoolOut, status_code=status.HTTP_201_CREATED)
+def create_school(body: SchoolCreate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nom kerak")
+    if db.query(School).filter(func.lower(School.name) == name.lower()).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bu nom allaqachon bor")
+    school = School(name=name)
+    db.add(school)
+    db.commit()
+    return SchoolOut(id=school.id, name=school.name, class_count=0)
+
+
 @router.get("/classes", response_model=list[ClassOut])
 def list_classes(db: Session = Depends(get_db), _user: User = Depends(require_role("admin", "teacher"))):
     classes = db.query(Class).order_by(Class.grade_level, Class.label).all()
@@ -189,14 +225,15 @@ def list_classes(db: Session = Depends(get_db), _user: User = Depends(require_ro
         if homeroom_ids
         else {}
     )
-    return [_class_out(db, c, homerooms) for c in classes]
+    schools = dict(db.query(School.id, School.name).all())
+    return [_class_out(db, c, homerooms, schools) for c in classes]
 
 
 @router.post("/classes", response_model=ClassOut, status_code=status.HTTP_201_CREATED)
 def create_class(
     body: ClassCreate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
 ):
-    school, year = _get_or_create_default_context(db)
+    school, year = _get_or_create_default_context(db, body.school_id)
     existing = (
         db.query(Class)
         .filter_by(academic_year_id=year.id, grade_level=body.grade_level, label=body.label)

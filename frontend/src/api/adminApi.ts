@@ -5,6 +5,8 @@ export interface ClassOut {
   grade_level: number;
   label: string;
   display_name: string;
+  school_id?: number | null;
+  school_name?: string | null;
   homeroom_teacher_id: number | null;
   homeroom_teacher_name: string | null;
 }
@@ -269,10 +271,27 @@ export async function listMyAssignments(): Promise<TeacherAssignment[]> {
   return data;
 }
 
+export interface SchoolOut {
+  id: number;
+  name: string;
+  class_count: number;
+}
+
+export async function listSchools(): Promise<SchoolOut[]> {
+  const { data } = await apiClient.get<SchoolOut[]>("/admin/schools");
+  return data;
+}
+
+export async function createSchool(name: string): Promise<SchoolOut> {
+  const { data } = await apiClient.post<SchoolOut>("/admin/schools", { name });
+  return data;
+}
+
 export async function createClass(body: {
   grade_level: number;
   label: string;
   display_name: string;
+  school_id?: number;
 }): Promise<ClassOut> {
   const { data } = await apiClient.post<ClassOut>("/admin/classes", body);
   return data;

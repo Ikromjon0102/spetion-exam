@@ -67,6 +67,7 @@ export const translations: Record<string, Record<Lang, string>> = {
   "adminClasses.grade": { uz: "Daraja (masalan: 6)", ru: "Параллель (напр. 6)" },
   "adminClasses.label": { uz: "Belgi (masalan: A yoki huquq)", ru: "Метка (напр. A или huquq)" },
   "adminClasses.displayName": { uz: "Ko'rsatiladigan nomi (masalan: 6-A)", ru: "Отображаемое имя (напр. 6-A)" },
+  "adminClasses.school": { uz: "Tashkilot (maktab / o'quv markaz)", ru: "Организация (школа / учебный центр)" },
   "adminClasses.add": { uz: "Qo'shish", ru: "Добавить" },
   "adminClasses.loadError": { uz: "Sinflarni yuklab bo'lmadi", ru: "Не удалось загрузить классы" },
   "adminClasses.addError": { uz: "Sinf qo'shib bo'lmadi", ru: "Не удалось добавить класс" },

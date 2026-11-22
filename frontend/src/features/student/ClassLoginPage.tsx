@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { listClasses, login, type ClassOut } from "../../api/authApi";
 import { useAuth } from "../../auth/AuthContext";
@@ -21,6 +21,13 @@ export default function ClassLoginPage() {
     listClasses().then(setClasses).catch(() => setError(t("login.classesLoadError")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Several organizations share the platform: group the class list by school.
+  const schoolGroups = useMemo(() => {
+    const by = new Map<string, ClassOut[]>();
+    classes.forEach((c) => by.set(c.school_name ?? "", [...(by.get(c.school_name ?? "") ?? []), c]));
+    return [...by.entries()];
+  }, [classes]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,11 +83,21 @@ export default function ClassLoginPage() {
                 required
               >
                 <option value="">{t("login.selectClass")}</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.display_name}
-                  </option>
-                ))}
+                {schoolGroups.length > 1
+                  ? schoolGroups.map(([school, rows]) => (
+                      <optgroup key={school} label={school}>
+                        {rows.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.display_name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))
+                  : classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.display_name}
+                      </option>
+                    ))}
               </select>
             </div>
             <div className="sp-field">

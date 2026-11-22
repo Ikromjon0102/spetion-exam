@@ -40,5 +40,9 @@ class Settings(BaseSettings):
     # whole submit, since a missing key must never break exam submission.
     anthropic_api_key: str | None = None
 
+    # Shared secret for the ERP's read-only /api/v1/integration endpoints.
+    # None = those endpoints are switched off (404).
+    erp_api_key: str | None = None
+
 
 settings = Settings()

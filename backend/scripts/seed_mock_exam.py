@@ -22,7 +22,7 @@ PLAN = [
     ("Tibbiyot maktabi", 9, "Med", "9-Med", ["Biologiya", "Kimyo", "Matematika"], "Karimova Madina", (58, 88), ["Yusupova Zarina", "Nazarov Sardor", "Hamidova Laylo", "Saidov Jasur", "Normatova Malika"]),
     ("Asosiy maktab", 7, "A", "7-A", ["Matematika", "Ona tili", "Ingliz tili"], "Karimov Aziz", (84, 70), ["Rahimov Timur", "Aliyeva Sevara", "Ergashev Bobur", "Tursunova Dilnoza", "Qodirov Anvar"]),
     ("O'quv markaz", 10, "ENG", "Ingliz tili A2", ["Ingliz tili", "Matematika"], "Karimova Dilnoza", (62, 79), ["Mirzayeva Nigora", "Sobirov Otabek", "Ismoilova Kamola", "Abdullayev Farhod", "Xolmatova Feruza"]),
-    ("Bog'cha", 0, "Q", "Quyoshcha (maktabga tayyorlov)", ["Savod", "Hisob"], "Karimov Bobur", (90, 94), ["Aliyev Doniyor", "Rahimova Sabina", "Tursunov Behruz", "Yusupova Munisa", "Nazarova Nodira"]),
+    ("Bog'cha", 0, "Q", "Quyoshcha", ["Savod", "Hisob"], "Karimov Bobur", (90, 94), ["Aliyev Doniyor", "Rahimova Sabina", "Tursunov Behruz", "Yusupova Munisa", "Nazarova Nodira"]),
 ]
 
 

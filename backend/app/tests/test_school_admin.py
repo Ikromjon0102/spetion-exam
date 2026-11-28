@@ -128,3 +128,17 @@ def test_grade_and_school_rankings_stay_inside_one_school(client, db_session):
     # no school given: the founder gets one school, never both mixed
     rows = client.get("/api/v1/admin/grades/8/overall-ranking", headers=founder).json()["rankings"]
     assert len(rows) == 1
+
+
+def test_delete_teacher_with_leftover_upload(client, db_session):
+    """A teacher whose uploaded file's exam was deleted can still be removed (was a 500: FK on exam_uploads)."""
+    from app.models.exam import ExamUpload, UploadFileType, UploadStatus
+    from app.models.user import Teacher
+    _a, _b, _s, _d, _f = _setup(db_session)
+    teacher = make_teacher(db_session)
+    db_session.add(ExamUpload(uploaded_by_id=teacher.user_id, original_filename="x.docx", file_type=UploadFileType.docx,
+                              storage_key="k", status=UploadStatus.parsed))
+    db_session.commit()
+    resp = client.delete(f"/api/v1/admin/teachers/{teacher.id}", headers=_login(client, "founder"))
+    assert resp.status_code == 204, resp.text
+    assert db_session.get(Teacher, teacher.id) is None

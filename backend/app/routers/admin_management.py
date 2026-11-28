@@ -14,7 +14,7 @@ from app.db.base import get_db
 from app.core.scope import admin_school_id, ensure_admin_class, ensure_super_admin, school_class_ids
 from app.dependencies import require_role
 from app.models.attempt import ExamAttempt
-from app.models.exam import Exam
+from app.models.exam import Exam, ExamUpload
 from app.models.org import AcademicYear, Class, School
 from app.models.user import Student, Subject, Teacher, TeacherClassSubject, User, UserRole
 from app.schemas.admin_management import (
@@ -696,6 +696,17 @@ def delete_teacher(
             status_code=status.HTTP_409_CONFLICT,
             detail="Bu o'qituvchi imtihon yaratgan — o'chirib bo'lmaydi",
         )
+    # Files this teacher uploaded: one still behind an exam blocks the delete
+    # (like an authored exam); leftovers whose exam is gone or whose parse
+    # failed are just dropped — otherwise the FK made this a 500.
+    upload_ids = [row[0] for row in db.query(ExamUpload.id).filter_by(uploaded_by_id=teacher.user_id)]
+    if upload_ids and db.query(Exam).filter(Exam.exam_upload_id.in_(upload_ids)).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu o'qituvchi yuklagan fayldan imtihon bor — o'chirib bo'lmaydi",
+        )
+    if upload_ids:
+        db.query(ExamUpload).filter(ExamUpload.id.in_(upload_ids)).delete(synchronize_session=False)
     db.query(TeacherClassSubject).filter_by(teacher_id=teacher_id).delete()
     for klass in db.query(Class).filter_by(homeroom_teacher_id=teacher_id).all():
         klass.homeroom_teacher_id = None

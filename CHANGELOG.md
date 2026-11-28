@@ -15,7 +15,8 @@ Versiya raqamlari ish bosqichlariga qarab qo'yilgan (rasmiy release tag emas).
 - Tuzatildi: `GET /admin/classes/{id}/subjects/{id}/performance` sinfga ruxsatni tekshirmasdi.
 - Sarlavhada direktor maktabi nomi; `/auth/me` da `school_id`/`school_name`.
 - Direktor hisobi: `python -m scripts.create_admin <login> <parol> "<Ism>" --school "<Maktab>"` (yoki mavjud admin: `<login> --set-school "<Maktab>"`).
-- 5 yangi test (`test_school_admin.py`).
+- Tuzatildi: fayl yuklagan ustozni o'chirishda 500 (exam_uploads FK) — endi imtihonsiz qolgan yuklamalari o'chadi, imtihonga bog'langani bo'lsa 409.
+- 6 yangi test (`test_school_admin.py`); exam-new'da API orqali to'liq sinov (direktor -> ustoz -> DOCX -> nashr -> o'quvchi -> baho -> reyting, ikki maktab ajratilishi): 31/31.
 
 ## Ko'p tashkilotli exam + ERP integratsiyasi (2026-11-22, lokal)
 - **Ko'p tashkilot**: bitta platformada bir nechta maktab/o'quv markaz (`schools`); har sinf (va u orqali imtihon, natija) o'z maktabiga tegishli. Migratsiya kerak emas (jadval va `school_id` avvaldan bor).

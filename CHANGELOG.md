@@ -7,6 +7,16 @@ Versiya raqamlari ish bosqichlariga qarab qo'yilgan (rasmiy release tag emas).
 
 ---
 
+## Maktab admini (direktor) va tashkilotlarni ajratish (2026-11-29)
+- **Maktab admini**: `users.school_id` (migratsiya `e8a3f5c1d9b7`). Maktabi bor admin = o'sha maktab direktori: sinflar, o'quvchilar, ustozlar, imtihonlar, natijalar, reytinglar va bosh sahifa faqat o'z maktabi bo'yicha (`app/core/scope.py`). Boshqa maktab ma'lumoti unga «topilmadi» (404) bo'lib ko'rinadi. Maktabsiz admin — bosh administrator (founder), hammasini ko'radi.
+- Direktor yaratgan ustoz o'sha maktabniki (`users.school_id`); boshqa maktab sinfiga biriktira olmaydi, o'quvchini boshqa maktab sinfiga o'tkaza olmaydi.
+- Faqat bosh admin: maktab yaratish, fan nomini o'zgartirish/o'chirish (fanlar umumiy), chorak sanalari (umumiy).
+- **Reyting aralashmaydi**: parallel («8-sinflar») va «butun maktab» reytingi endi bitta maktab ichida (`school_id`); avval hamma tashkilot o'quvchilari bitta ro'yxatga tushardi. Bosh admin reyting sahifasida maktab tanlaydi.
+- Tuzatildi: `GET /admin/classes/{id}/subjects/{id}/performance` sinfga ruxsatni tekshirmasdi.
+- Sarlavhada direktor maktabi nomi; `/auth/me` da `school_id`/`school_name`.
+- Direktor hisobi: `python -m scripts.create_admin <login> <parol> "<Ism>" --school "<Maktab>"` (yoki mavjud admin: `<login> --set-school "<Maktab>"`).
+- 5 yangi test (`test_school_admin.py`).
+
 ## Ko'p tashkilotli exam + ERP integratsiyasi (2026-11-22, lokal)
 - **Ko'p tashkilot**: bitta platformada bir nechta maktab/o'quv markaz (`schools`); har sinf (va u orqali imtihon, natija) o'z maktabiga tegishli. Migratsiya kerak emas (jadval va `school_id` avvaldan bor).
 - `GET/POST /api/v1/admin/schools`; `POST /admin/classes` ixtiyoriy `school_id` oladi (berilmasa birinchi maktab, avvalgidek); sinf javoblarida `school_id`/`school_name`; bir xil `5-A` boshqa maktabda alohida bo'lishi mumkin.

@@ -907,6 +907,10 @@ export const translations: Record<string, Record<Lang, string>> = {
     ru: "В этой четверти пока нет экзаменов. Чтобы увидеть старые, выберите другую четверть или «Все» выше.",
   },
   "quarter.title": { uz: "Choraklar sanasi", ru: "Даты четвертей" },
+  "quarter.founderOnly": {
+    uz: "Chorak sanalari hamma tashkilotga umumiy — ularni faqat bosh administrator o'zgartiradi.",
+    ru: "Даты четвертей общие для всех организаций — их меняет только главный администратор.",
+  },
   "quarter.subtitle": {
     uz: "{year} o'quv yili. Imtihonlar ro'yxati odatda hozirgi chorakni ko'rsatadi; imtihon chorakka boshlanish sanasi bo'yicha tegishli bo'ladi.",
     ru: "{year} учебный год. Список экзаменов по умолчанию показывает текущую четверть; экзамен относится к четверти по дате начала.",

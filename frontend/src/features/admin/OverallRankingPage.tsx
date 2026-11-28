@@ -5,7 +5,9 @@ import {
   getSchoolOverallRanking,
   listAdminClasses,
   listMyAssignments,
+  listSchools,
   type ClassOut,
+  type SchoolOut,
   type OverallRanking,
   type RankingExamType,
 } from "../../api/adminApi";
@@ -29,10 +31,21 @@ export default function OverallRankingPage() {
   // otherwise drown the fortnightly tests when both are summed together.
   const [examType, setExamType] = useState<RankingExamType>("all");
   const [ranking, setRanking] = useState<OverallRanking | null>(null);
+  // Parallel / maktab reytingi bitta tashkilot ichida: bosh admin tanlaydi, direktorda o'z maktabi.
+  const [schools, setSchools] = useState<SchoolOut[]>([]);
+  const [schoolId, setSchoolId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     listAdminClasses().then(setClasses).catch(() => undefined);
+    if (isAdmin) {
+      listSchools()
+        .then((rows) => {
+          setSchools(rows);
+          setSchoolId((cur) => cur ?? rows[0]?.id ?? null);
+        })
+        .catch(() => undefined);
+    }
     if (!isAdmin && user) {
       const ids = new Set(user.homeroom_class_ids);
       listMyAssignments()
@@ -46,7 +59,8 @@ export default function OverallRankingPage() {
   }, [isAdmin]);
 
   const visibleClasses = isAdmin ? classes : classes.filter((c) => visibleIds?.has(c.id));
-  const grades = Array.from(new Set(classes.map((c) => c.grade_level))).sort((a, b) => a - b);
+  const schoolClasses = schoolId === null ? classes : classes.filter((c) => c.school_id === schoolId);
+  const grades = Array.from(new Set(schoolClasses.map((c) => c.grade_level))).sort((a, b) => a - b);
 
   useEffect(() => {
     if (selectedClassId === null && visibleClasses.length > 0) {
@@ -55,7 +69,7 @@ export default function OverallRankingPage() {
   }, [visibleClasses, selectedClassId]);
 
   useEffect(() => {
-    if (selectedGrade === null && grades.length > 0) {
+    if (grades.length > 0 && (selectedGrade === null || !grades.includes(selectedGrade))) {
       setSelectedGrade(grades[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,14 +78,14 @@ export default function OverallRankingPage() {
   useEffect(() => {
     setError(null);
     if (scope === "school") {
-      getSchoolOverallRanking(examType)
+      getSchoolOverallRanking(examType, schoolId)
         .then(setRanking)
         .catch(() => setError(t("overallRanking.loadError")));
       return;
     }
     if (scope === "grade") {
       if (selectedGrade === null) return;
-      getGradeOverallRanking(selectedGrade, examType)
+      getGradeOverallRanking(selectedGrade, examType, schoolId)
         .then(setRanking)
         .catch(() => setError(t("overallRanking.loadError")));
       return;
@@ -81,7 +95,7 @@ export default function OverallRankingPage() {
       .then(setRanking)
       .catch(() => setError(t("overallRanking.loadError")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, selectedClassId, selectedGrade, examType]);
+  }, [scope, selectedClassId, selectedGrade, examType, schoolId]);
 
   return (
     <AdminLayout>
@@ -119,6 +133,20 @@ export default function OverallRankingPage() {
                 {t("overallRanking.bySchool")}
               </Button>
             </div>
+          )}
+          {isAdmin && scope !== "class" && schools.length > 1 && (
+            <select
+              className="sp-select"
+              value={schoolId ?? ""}
+              onChange={(e) => setSchoolId(Number(e.target.value))}
+              aria-label={t("adminClasses.school")}
+            >
+              {schools.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
           )}
 
           {scope === "class" && (

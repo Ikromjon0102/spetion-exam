@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.timeutil import local_day_bounds_utc
 from app.db.base import get_db
+from app.core.scope import admin_school_id
 from app.dependencies import require_role
 from app.models.attempt import AttemptSectionScore, AttemptStatus, ExamAttempt
 from app.models.exam import Exam, Question
+from app.models.org import School
 from app.models.ranking import ExamRanking, StudentSubjectStats
 from app.models.user import Student, Subject, User
 from app.routers.admin_management import _ensure_class_view_access
@@ -168,8 +170,9 @@ def get_class_subject_performance(
     class_id: int,
     subject_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_role("teacher", "admin")),
+    user: User = Depends(require_role("teacher", "admin")),
 ):
+    _ensure_class_view_access(db, user, class_id)
     exams = (
         db.query(Exam)
         .filter(Exam.class_id == class_id, Exam.subject_id == subject_id)
@@ -220,23 +223,53 @@ def get_class_overall_ranking(
     )
 
 
+def _ranking_school(db: Session, user: User, school_id: int | None) -> int:
+    """Which school a grade/school-wide ranking covers. A school admin always
+    gets their own; the founder picks one (default: the only / first school).
+    Rankings never span schools — different tashkilotlar are not compared."""
+    own = admin_school_id(user)
+    if own is not None:
+        if school_id is not None and school_id != own:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Maktab topilmadi")
+        return own
+    if school_id is not None:
+        if db.get(School, school_id) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Maktab topilmadi")
+        return school_id
+    first = db.query(School.id).filter_by(is_active=True).order_by(School.id).first()
+    if first is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Maktab topilmadi")
+    return first[0]
+
+
 @router.get("/grades/{grade_level}/overall-ranking", response_model=OverallRankingOut)
 def get_grade_overall_ranking(
-    grade_level: int, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    grade_level: int,
+    exam_type: str | None = None,
+    school_id: int | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("admin")),
 ):
     # Admin-only: this spans every parallel class in the grade (e.g. 7B +
     # 7R), which would otherwise leak another class/teacher's students —
     # the same reasoning as school-wide ranking below, not a class a
     # teacher is necessarily connected to.
-    rows = ranking_service.compute_overall_ranking(db, grade_level=grade_level)
+    sid = _ranking_school(db, user, school_id)
+    rows = ranking_service.compute_overall_ranking(
+        db, grade_level=grade_level, exam_type=_exam_type(exam_type), school_id=sid
+    )
     return OverallRankingOut(scope="grade", grade_level=grade_level, rankings=[OverallRankingRowOut(**row) for row in rows])
 
 
 @router.get("/school/overall-ranking", response_model=OverallRankingOut)
 def get_school_overall_ranking(
-    exam_type: str | None = None, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    exam_type: str | None = None,
+    school_id: int | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("admin")),
 ):
-    rows = ranking_service.compute_overall_ranking(db, class_id=None, exam_type=_exam_type(exam_type))
+    sid = _ranking_school(db, user, school_id)
+    rows = ranking_service.compute_overall_ranking(db, class_id=None, exam_type=_exam_type(exam_type), school_id=sid)
     return OverallRankingOut(scope="school", rankings=[OverallRankingRowOut(**row) for row in rows])
 
 

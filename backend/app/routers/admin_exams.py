@@ -55,6 +55,7 @@ from app.schemas.exam import (
     QuestionUpdate,
     SectionOut,
 )
+from app.core.scope import school_class_ids
 from app.services import exam_service, grading_service, quarter_service, ranking_service
 from app.tasks.parsing_tasks import parse_exam_upload
 
@@ -363,6 +364,8 @@ def visible_exams_query(db: Session, user: User):
     teach for a teacher. Shared by the exam list, its folder counts, the bulk
     archive actions and the dashboard so they can never disagree about scope."""
     query = db.query(Exam)
+    if user.role == UserRole.admin and user.school_id is not None:      # maktab admini: faqat o'z maktabi
+        query = query.filter(Exam.class_id.in_(school_class_ids(user.school_id)))
     if user.role == UserRole.teacher:
         pairs = (
             [(a.class_id, a.subject_id) for a in db.query(TeacherClassSubject).filter_by(teacher_id=user.teacher.id)]

@@ -33,6 +33,9 @@ class MeOut(BaseModel):
     full_name: str
     role: str
     homeroom_class_ids: list[int] = []
+    # Admin with a school = that school's director; None = founder (all schools).
+    school_id: int | None = None
+    school_name: str | None = None
 
     class Config:
         from_attributes = True

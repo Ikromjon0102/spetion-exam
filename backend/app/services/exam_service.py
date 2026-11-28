@@ -24,12 +24,15 @@ from app.models.attempt import AttemptStatus, ExamAttempt
 from app.models.exam import Exam, ExamStatus, Question, QuestionType
 from app.models.org import Class
 from app.models.user import Subject, TeacherClassSubject, User, UserRole
+from app.core.scope import admin_can_see_class, ensure_admin_class
 
 
 def ensure_can_author_exam(db: Session, user: User, class_id: int, subject_id: int) -> None:
     """Raises 403 unless `user` is an admin, or a teacher assigned to teach
-    `subject_id` to `class_id` via teacher_class_subjects."""
+    `subject_id` to `class_id` via teacher_class_subjects. A school admin only
+    within their own school."""
     if user.role == UserRole.admin:
+        ensure_admin_class(db, user, class_id)
         return
     if user.role != UserRole.teacher or user.teacher is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ruxsat yo'q")
@@ -55,6 +58,7 @@ def ensure_can_manage_exam(db: Session, user: User, exam: Exam) -> None:
         ensure_can_author_exam(db, user, exam.class_id, exam.subject_id)
         return
     if user.role == UserRole.admin:
+        ensure_admin_class(db, user, exam.class_id)
         return
     if not editable_section_ids(db, user, exam):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu imtihon uchun ruxsatingiz yo'q")
@@ -65,7 +69,7 @@ def editable_section_ids(db: Session, user: User, exam: Exam) -> set[int]:
     them for an admin, for a teacher only the blocks whose subject they teach
     to the exam's class."""
     if user.role == UserRole.admin:
-        return {s.id for s in exam.sections}
+        return {s.id for s in exam.sections} if admin_can_see_class(db, user, exam.class_id) else set()
     if user.role != UserRole.teacher or user.teacher is None:
         return set()
     taught = {
@@ -87,6 +91,7 @@ def results_scope(db: Session, user: User, exam: Exam) -> set[int] | None:
         ensure_can_manage_exam(db, user, exam)
         return None
     if user.role == UserRole.admin:
+        ensure_admin_class(db, user, exam.class_id)
         return None
     if user.role == UserRole.teacher and user.teacher is not None:
         klass = db.get(Class, exam.class_id)
@@ -108,6 +113,7 @@ def ensure_exam_owner(db: Session, user: User, exam: Exam) -> None:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Choraklik imtihonni faqat administrator boshqaradi",
             )
+        ensure_admin_class(db, user, exam.class_id)
         return
     ensure_can_manage_exam(db, user, exam)
 

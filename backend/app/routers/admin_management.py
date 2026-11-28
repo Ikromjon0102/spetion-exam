@@ -6,11 +6,12 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.security import hash_password
 from app.db.base import get_db
+from app.core.scope import admin_school_id, ensure_admin_class, ensure_super_admin, school_class_ids
 from app.dependencies import require_role
 from app.models.attempt import ExamAttempt
 from app.models.exam import Exam
@@ -99,6 +100,7 @@ def _ensure_class_view_access(db: Session, user: User, class_id: int) -> Class:
     if klass is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
     if user.role == UserRole.admin:
+        ensure_admin_class(db, user, class_id)
         return klass
     if user.role == UserRole.teacher and user.teacher is not None and (
         klass.homeroom_teacher_id == user.teacher.id or _teacher_has_link_to_class(db, user.teacher.id, class_id)
@@ -114,6 +116,7 @@ def _ensure_class_homeroom(db: Session, user: User, class_id: int) -> Class:
     if klass is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
     if user.role == UserRole.admin:
+        ensure_admin_class(db, user, class_id)
         return klass
     if user.role == UserRole.teacher and user.teacher is not None and klass.homeroom_teacher_id == user.teacher.id:
         return klass
@@ -195,13 +198,17 @@ def _get_or_create_default_context(db: Session, school_id: int | None = None) ->
 
 
 @router.get("/schools", response_model=list[SchoolOut])
-def list_schools(db: Session = Depends(get_db), _user: User = Depends(require_role("admin", "teacher"))):
+def list_schools(db: Session = Depends(get_db), user: User = Depends(require_role("admin", "teacher"))):
     counts = dict(db.query(Class.school_id, func.count(Class.id)).group_by(Class.school_id).all())
-    return [SchoolOut(id=s.id, name=s.name, class_count=counts.get(s.id, 0)) for s in db.query(School).filter_by(is_active=True).order_by(School.id)]
+    query = db.query(School).filter_by(is_active=True).order_by(School.id)
+    if admin_school_id(user) is not None:                     # maktab admini faqat o'z maktabini ko'radi
+        query = query.filter(School.id == user.school_id)
+    return [SchoolOut(id=s.id, name=s.name, class_count=counts.get(s.id, 0)) for s in query]
 
 
 @router.post("/schools", response_model=SchoolOut, status_code=status.HTTP_201_CREATED)
-def create_school(body: SchoolCreate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))):
+def create_school(body: SchoolCreate, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))):
+    ensure_super_admin(user)
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nom kerak")
@@ -214,8 +221,11 @@ def create_school(body: SchoolCreate, db: Session = Depends(get_db), _user: User
 
 
 @router.get("/classes", response_model=list[ClassOut])
-def list_classes(db: Session = Depends(get_db), _user: User = Depends(require_role("admin", "teacher"))):
-    classes = db.query(Class).order_by(Class.grade_level, Class.label).all()
+def list_classes(db: Session = Depends(get_db), user: User = Depends(require_role("admin", "teacher"))):
+    query = db.query(Class).order_by(Class.grade_level, Class.label)
+    if admin_school_id(user) is not None:
+        query = query.filter(Class.school_id == user.school_id)
+    classes = query.all()
     homeroom_ids = {c.homeroom_teacher_id for c in classes if c.homeroom_teacher_id}
     homerooms = (
         {
@@ -231,9 +241,14 @@ def list_classes(db: Session = Depends(get_db), _user: User = Depends(require_ro
 
 @router.post("/classes", response_model=ClassOut, status_code=status.HTTP_201_CREATED)
 def create_class(
-    body: ClassCreate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    body: ClassCreate, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
-    school, year = _get_or_create_default_context(db, body.school_id)
+    school_id = body.school_id
+    if admin_school_id(user) is not None:                     # maktab admini sinfni faqat o'z maktabiga qo'shadi
+        if school_id is not None and school_id != user.school_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Maktab topilmadi")
+        school_id = user.school_id
+    school, year = _get_or_create_default_context(db, school_id)
     existing = (
         db.query(Class)
         .filter_by(academic_year_id=year.id, grade_level=body.grade_level, label=body.label)
@@ -294,11 +309,12 @@ def get_class_detail(
 
 @router.put("/classes/{class_id}", response_model=ClassOut)
 def update_class(
-    class_id: int, body: ClassUpdate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    class_id: int, body: ClassUpdate, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
     klass = db.get(Class, class_id)
     if klass is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
+    ensure_admin_class(db, user, class_id)
     if body.grade_level is not None:
         klass.grade_level = body.grade_level
     if body.label is not None:
@@ -306,8 +322,8 @@ def update_class(
     if body.display_name is not None:
         klass.display_name = body.display_name
     if "homeroom_teacher_id" in body.model_fields_set:
-        if body.homeroom_teacher_id is not None and db.get(Teacher, body.homeroom_teacher_id) is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="O'qituvchi topilmadi")
+        if body.homeroom_teacher_id is not None:
+            _get_school_teacher(db, user, body.homeroom_teacher_id)
         klass.homeroom_teacher_id = body.homeroom_teacher_id
     db.commit()
     db.refresh(klass)
@@ -316,11 +332,12 @@ def update_class(
 
 @router.delete("/classes/{class_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_class(
-    class_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    class_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
     klass = db.get(Class, class_id)
     if klass is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
+    ensure_admin_class(db, user, class_id)
     if db.query(Student).filter_by(class_id=class_id).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -356,8 +373,9 @@ def create_subject(
 
 @router.put("/subjects/{subject_id}", response_model=SubjectOut)
 def update_subject(
-    subject_id: int, body: SubjectUpdate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    subject_id: int, body: SubjectUpdate, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
+    ensure_super_admin(user)                                  # fanlar hamma maktabga umumiy
     subject = db.get(Subject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fan topilmadi")
@@ -374,8 +392,9 @@ def update_subject(
 
 @router.delete("/subjects/{subject_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_subject(
-    subject_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    subject_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
+    ensure_super_admin(user)
     subject = db.get(Subject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fan topilmadi")
@@ -424,6 +443,8 @@ def list_students(
         query = db.query(Student).filter(Student.class_id.in_(class_ids))
     else:
         query = db.query(Student)
+        if admin_school_id(user) is not None:
+            query = query.filter(Student.class_id.in_(school_class_ids(user.school_id)))
         if class_id is not None:
             query = query.filter_by(class_id=class_id)
     # One query for the students (with their user rows joined in) plus one
@@ -479,6 +500,9 @@ def update_student(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Faqat admin o'quvchini boshqa sinfga o'tkaza oladi"
             )
+        if db.get(Class, body.class_id) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
+        ensure_admin_class(db, user, body.class_id)
         student.class_id = body.class_id
     if body.full_name is not None:
         student.user.full_name = body.full_name
@@ -588,14 +612,36 @@ def reset_class_passwords(
     return ClassPasswordResetResult(updated_count=len(students))
 
 
+def _school_teachers_query(db: Session, user: User):
+    """Teachers a (school) admin may see: all for the founder; for a school
+    admin those whose home school is theirs, or who teach / lead a class there."""
+    query = db.query(Teacher).options(joinedload(Teacher.user))
+    sid = admin_school_id(user)
+    if sid is None:
+        return query
+    classes = school_class_ids(sid)
+    teaches = select(TeacherClassSubject.teacher_id).where(TeacherClassSubject.class_id.in_(classes))
+    leads = select(Class.homeroom_teacher_id).where(Class.school_id == sid, Class.homeroom_teacher_id.is_not(None))
+    return query.join(User, User.id == Teacher.user_id).filter(
+        or_(User.school_id == sid, Teacher.id.in_(teaches), Teacher.id.in_(leads))
+    )
+
+
+def _get_school_teacher(db: Session, user: User, teacher_id: int) -> Teacher:
+    teacher = _school_teachers_query(db, user).filter(Teacher.id == teacher_id).first()
+    if teacher is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="O'qituvchi topilmadi")
+    return teacher
+
+
 @router.get("/teachers", response_model=list[TeacherOut])
-def list_teachers(db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))):
-    return [_teacher_out(t) for t in db.query(Teacher).options(joinedload(Teacher.user)).all()]
+def list_teachers(db: Session = Depends(get_db), user: User = Depends(require_role("admin"))):
+    return [_teacher_out(t) for t in _school_teachers_query(db, user).all()]
 
 
 @router.post("/teachers", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
 def create_teacher(
-    body: TeacherCreate, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    body: TeacherCreate, db: Session = Depends(get_db), admin: User = Depends(require_role("admin"))
 ):
     if db.query(User).filter_by(username=body.username).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bu username band")
@@ -605,6 +651,7 @@ def create_teacher(
         role=UserRole.teacher,
         full_name=body.full_name,
         phone=body.phone,
+        school_id=admin_school_id(admin),                     # maktab admini yaratgan ustoz — o'sha maktabniki
     )
     db.add(user)
     db.flush()
@@ -620,11 +667,9 @@ def update_teacher(
     teacher_id: int,
     body: TeacherUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_role("admin")),
+    user: User = Depends(require_role("admin")),
 ):
-    teacher = db.get(Teacher, teacher_id)
-    if teacher is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="O'qituvchi topilmadi")
+    teacher = _get_school_teacher(db, user, teacher_id)
     if body.full_name is not None:
         teacher.user.full_name = body.full_name
     if body.subject_id is not None:
@@ -638,11 +683,14 @@ def update_teacher(
 
 @router.delete("/teachers/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_teacher(
-    teacher_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    teacher_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
-    teacher = db.get(Teacher, teacher_id)
-    if teacher is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="O'qituvchi topilmadi")
+    teacher = _get_school_teacher(db, user, teacher_id)
+    sid = admin_school_id(user)
+    if sid is not None and db.query(TeacherClassSubject).filter(
+        TeacherClassSubject.teacher_id == teacher_id, ~TeacherClassSubject.class_id.in_(school_class_ids(sid))
+    ).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bu o'qituvchi boshqa maktabda ham dars beradi")
     if db.query(Exam).filter_by(created_by_id=teacher.user_id).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -673,10 +721,13 @@ def list_my_assignments(db: Session = Depends(get_db), user: User = Depends(requ
 
 @router.get("/teachers/{teacher_id}/assignments", response_model=list[TeacherAssignmentOut])
 def list_teacher_assignments(
-    teacher_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))
+    teacher_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))
 ):
-    rows = db.query(TeacherClassSubject).filter_by(teacher_id=teacher_id).all()
-    return [out for r in rows if (out := _assignment_out(db, r)) is not None]
+    _get_school_teacher(db, user, teacher_id)
+    query = db.query(TeacherClassSubject).filter_by(teacher_id=teacher_id)
+    if admin_school_id(user) is not None:                     # boshqa maktabdagi darslari ko'rinmaydi
+        query = query.filter(TeacherClassSubject.class_id.in_(school_class_ids(user.school_id)))
+    return [out for r in query.all() if (out := _assignment_out(db, r)) is not None]
 
 
 @router.post(
@@ -688,10 +739,14 @@ def assign_teacher_class_subject(
     teacher_id: int,
     body: TeacherClassSubjectCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_role("admin")),
+    user: User = Depends(require_role("admin")),
 ):
     if teacher_id != body.teacher_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="teacher_id mos kelmadi")
+    _get_school_teacher(db, user, teacher_id)
+    if db.get(Class, body.class_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
+    ensure_admin_class(db, user, body.class_id)
     existing = db.query(TeacherClassSubject).filter_by(
         teacher_id=body.teacher_id, class_id=body.class_id, subject_id=body.subject_id
     ).first()
@@ -711,11 +766,12 @@ def remove_teacher_class_subject(
     teacher_id: int,
     link_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_role("admin")),
+    user: User = Depends(require_role("admin")),
 ):
     link = db.get(TeacherClassSubject, link_id)
     if link is None or link.teacher_id != teacher_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Biriktirish topilmadi")
+    ensure_admin_class(db, user, link.class_id)
     db.delete(link)
     db.commit()
     return None

@@ -19,6 +19,9 @@ export interface MeOut {
   full_name: string;
   role: "student" | "teacher" | "admin";
   homeroom_class_ids: number[];
+  /** Admin with a school = that school's director; null = founder (all schools). */
+  school_id?: number | null;
+  school_name?: string | null;
 }
 
 export async function listClasses(): Promise<ClassOut[]> {

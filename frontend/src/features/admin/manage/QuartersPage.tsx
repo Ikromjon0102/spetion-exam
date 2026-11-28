@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getQuarters, saveQuarters, type QuartersInfo } from "../../../api/adminApi";
 import { AdminLayout, Badge, Button, Card, Toast } from "../../../components/ui";
+import { useAuth } from "../../../auth/AuthContext";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { errorDetail } from "../../../utils/errorDetail";
 
@@ -24,6 +25,9 @@ function inSchoolYear(monthDay: string, year: number): string {
  * in. Only month and day are stored — the same calendar repeats every year. */
 export default function QuartersPage() {
   const { t } = useLanguage();
+  // Chorak sanalari hamma tashkilotga umumiy — faqat bosh admin o'zgartiradi.
+  const { user } = useAuth();
+  const canEdit = !user?.school_id;
   const [info, setInfo] = useState<QuartersInfo | null>(null);
   const [draft, setDraft] = useState<Record<number, [string, string]>>({});
   const [error, setError] = useState<string | null>(null);
@@ -134,14 +138,15 @@ export default function QuartersPage() {
               </div>
             ))}
             <p className="caption">{t("quarter.note")}</p>
-            <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+            {!canEdit && <p className="caption">{t("quarter.founderOnly")}</p>}
+            {canEdit && <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
               <Button onClick={handleSave} disabled={saving}>
                 {t("common.save")}
               </Button>
               <Button variant="ghost" onClick={useDefaults}>
                 {t("quarter.useDefaults")}
               </Button>
-            </div>
+            </div>}
           </Card>
         )}
       </div>

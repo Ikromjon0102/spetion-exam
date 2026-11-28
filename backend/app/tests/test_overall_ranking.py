@@ -44,7 +44,7 @@ def test_class_overall_ranking_orders_by_average_percent_across_subjects(client,
     from app.tests.factories import make_admin
 
     klass = make_class(db_session)
-    other_class = make_class(db_session)
+    other_class = make_class(db_session, same_school_as=klass)
     math = make_subject(db_session, name="Matematika")
     physics = make_subject(db_session, name="Fizika")
     make_admin(db_session, username="ranking_admin")
@@ -91,7 +91,7 @@ def test_school_overall_ranking_spans_every_class_and_is_admin_only(client, db_s
     from app.tests.factories import make_admin, make_teacher
 
     klass = make_class(db_session)
-    other_class = make_class(db_session)
+    other_class = make_class(db_session, same_school_as=klass)
     subject = make_subject(db_session)
     make_admin(db_session, username="school_ranking_admin")
     teacher = make_teacher(db_session, username="school_ranking_teacher")
@@ -131,8 +131,8 @@ def test_grade_overall_ranking_combines_parallel_classes_and_is_admin_only(clien
     from app.tests.factories import make_admin, make_teacher
 
     klass_b = make_class(db_session, label="B", grade_level=7)
-    klass_r = make_class(db_session, label="R", grade_level=7)
-    other_grade_class = make_class(db_session, label="A", grade_level=8)
+    klass_r = make_class(db_session, label="R", grade_level=7, same_school_as=klass_b)
+    other_grade_class = make_class(db_session, label="A", grade_level=8, same_school_as=klass_b)
     subject = make_subject(db_session)
     make_admin(db_session, username="grade_ranking_admin")
     teacher = make_teacher(db_session, username="grade_ranking_teacher")

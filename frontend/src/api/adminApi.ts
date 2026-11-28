@@ -204,16 +204,32 @@ export async function getClassOverallRanking(classId: number, examType: RankingE
   return data;
 }
 
-export async function getGradeOverallRanking(gradeLevel: number, examType: RankingExamType = "all"): Promise<OverallRanking> {
+/** Grade / school-wide rankings stay inside one school (tashkilot). A school
+ * admin always gets their own; the founder passes `schoolId`. */
+function rankingParams(examType: RankingExamType, schoolId?: number | null) {
+  const params: Record<string, string | number> = {};
+  if (examType !== "all") params.exam_type = examType;
+  if (schoolId) params.school_id = schoolId;
+  return { params };
+}
+
+export async function getGradeOverallRanking(
+  gradeLevel: number,
+  examType: RankingExamType = "all",
+  schoolId?: number | null
+): Promise<OverallRanking> {
   const { data } = await apiClient.get<OverallRanking>(
     `/admin/grades/${gradeLevel}/overall-ranking`,
-    examTypeParams(examType)
+    rankingParams(examType, schoolId)
   );
   return data;
 }
 
-export async function getSchoolOverallRanking(examType: RankingExamType = "all"): Promise<OverallRanking> {
-  const { data } = await apiClient.get<OverallRanking>("/admin/school/overall-ranking", examTypeParams(examType));
+export async function getSchoolOverallRanking(
+  examType: RankingExamType = "all",
+  schoolId?: number | null
+): Promise<OverallRanking> {
+  const { data } = await apiClient.get<OverallRanking>("/admin/school/overall-ranking", rankingParams(examType, schoolId));
   return data;
 }
 

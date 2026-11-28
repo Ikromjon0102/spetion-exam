@@ -118,7 +118,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
           {!effectiveCollapsed && (
             <div className="sp-sidebar__user">
-              <span className="body-sm ink-muted">{user?.full_name}</span>
+              <span className="body-sm ink-muted">{user?.full_name}{user?.school_name ? ` · ${user.school_name}` : ""}</span>
             </div>
           )}
 

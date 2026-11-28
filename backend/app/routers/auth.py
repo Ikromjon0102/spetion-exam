@@ -65,6 +65,7 @@ def logout(_user: User = Depends(get_current_user)):
 @router.get("/me", response_model=MeOut)
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     homeroom_class_ids: list[int] = []
+    school = db.get(School, user.school_id) if user.role == UserRole.admin and user.school_id else None
     if user.role == UserRole.teacher and user.teacher is not None:
         homeroom_class_ids = [
             c.id for c in db.query(Class).filter_by(homeroom_teacher_id=user.teacher.id).all()
@@ -75,6 +76,8 @@ def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         full_name=user.full_name,
         role=user.role.value,
         homeroom_class_ids=homeroom_class_ids,
+        school_id=school.id if school else None,
+        school_name=school.name if school else None,
     )
 
 

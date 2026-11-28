@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
+from app.core.scope import ensure_super_admin
 from app.dependencies import require_role
 from app.models.user import User
 from app.schemas.quarters import QuartersIn, QuartersOut, QuarterOut
@@ -35,7 +36,8 @@ def get_quarters(db: Session = Depends(get_db), _user: User = Depends(require_ro
 
 
 @router.put("", response_model=QuartersOut)
-def put_quarters(body: QuartersIn, db: Session = Depends(get_db), _user: User = Depends(require_role("admin"))):
+def put_quarters(body: QuartersIn, db: Session = Depends(get_db), user: User = Depends(require_role("admin"))):
+    ensure_super_admin(user)                                  # chorak sanalari hamma maktabga umumiy
     parsed = {
         q.number: (q.start_date.month, q.start_date.day, q.end_date.month, q.end_date.day) for q in body.quarters
     }

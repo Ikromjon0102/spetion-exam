@@ -180,7 +180,11 @@ def _update_subject_stats(db, student_id: int, subject_id: int) -> None:
 
 
 def compute_overall_ranking(
-    db, class_id: int | None = None, grade_level: int | None = None, exam_type: str | None = None
+    db,
+    class_id: int | None = None,
+    grade_level: int | None = None,
+    exam_type: str | None = None,
+    school_id: int | None = None,
 ) -> list[dict]:
     """Ranks students by their overall average percent across *all* subjects
     (sum of every StudentSubjectStats row's earned/possible points, not an
@@ -189,7 +193,9 @@ def compute_overall_ranking(
     both None ranks the whole school; class_id ranks one class; grade_level
     ranks every parallel class sharing that grade together (e.g. 7B + 7R
     combined, to see who's best across all of "7th grade") — the two are
-    mutually exclusive, pass at most one. Students with no graded exam yet
+    mutually exclusive, pass at most one. `school_id` keeps grade/school
+    rankings inside one school (tashkilot) — Tibbiyot's 8th grade is never
+    ranked against Asosiy maktab's. Students with no graded exam yet
     (total_points_possible == 0) are excluded rather than ranked last at 0%
     — that would misrepresent "no data" as "failed everything"."""
     if exam_type is None:
@@ -235,6 +241,8 @@ def compute_overall_ranking(
         query = query.filter(Student.class_id == class_id)
     elif grade_level is not None:
         query = query.filter(Class.grade_level == grade_level)
+    if school_id is not None:
+        query = query.filter(Class.school_id == school_id)
 
     rows = [r for r in query.all() if r.possible]
     student_ids = [r.student_id for r in rows]

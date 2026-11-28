@@ -34,6 +34,11 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now())
+    # Admin with a school = that school's director ("maktab admini"): sees and
+    # manages only that school. Admin without one = the founder (all schools).
+    # For a teacher it is their home school (set when a school admin creates
+    # them), so a school admin can find a teacher before any class is assigned.
+    school_id: Mapped[int | None] = mapped_column(ForeignKey("schools.id"), nullable=True)
 
     student: Mapped["Student | None"] = relationship(back_populates="user", uselist=False)
     teacher: Mapped["Teacher | None"] = relationship(back_populates="user", uselist=False)

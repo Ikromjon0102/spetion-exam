@@ -15,19 +15,25 @@ def _next(prefix: str) -> str:
     return f"{prefix}{_counter['n']}"
 
 
-def make_class(db, label: str | None = None, grade_level: int = 9) -> Class:
-    school = School(name=_next("School"))
-    db.add(school)
-    db.flush()
-    year = AcademicYear(
-        school_id=school.id,
-        label="2025-2026",
-        start_date=date(2025, 9, 1),
-        end_date=date(2026, 6, 1),
-        is_current=True,
-    )
-    db.add(year)
-    db.flush()
+def make_class(db, label: str | None = None, grade_level: int = 9, same_school_as: Class | None = None) -> Class:
+    """A class in a brand new school — or, with `same_school_as`, in that
+    class's school and academic year (grade/school rankings never span schools)."""
+    if same_school_as is not None:
+        school = db.get(School, same_school_as.school_id)
+        year = db.get(AcademicYear, same_school_as.academic_year_id)
+    else:
+        school = School(name=_next("School"))
+        db.add(school)
+        db.flush()
+        year = AcademicYear(
+            school_id=school.id,
+            label="2025-2026",
+            start_date=date(2025, 9, 1),
+            end_date=date(2026, 6, 1),
+            is_current=True,
+        )
+        db.add(year)
+        db.flush()
     label = label or _next("L")
     klass = Class(
         school_id=school.id,

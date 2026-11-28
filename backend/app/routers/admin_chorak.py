@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.base import get_db
+from app.core.scope import admin_school_id
 from app.dependencies import require_role
 from app.models.attempt import AttemptSectionScore, AttemptStatus, ExamAttempt
 from app.models.exam import (
@@ -161,7 +162,10 @@ def create_chorak_exams(
     if template is None or not template.sections:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shablon topilmadi")
     class_ids = list(dict.fromkeys(body.class_ids))
-    found = {row[0] for row in db.query(Class.id).filter(Class.id.in_(class_ids))}
+    class_query = db.query(Class.id).filter(Class.id.in_(class_ids))
+    if admin_school_id(user) is not None:                     # maktab admini: faqat o'z maktabi sinflari
+        class_query = class_query.filter(Class.school_id == user.school_id)
+    found = {row[0] for row in class_query}
     if found != set(class_ids):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sinf topilmadi")
     if body.start_at and body.end_at and body.start_at >= body.end_at:

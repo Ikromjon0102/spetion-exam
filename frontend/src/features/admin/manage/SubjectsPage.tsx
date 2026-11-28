@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createSubject, deleteSubject, listAdminSubjects, updateSubject, type SubjectOut } from "../../../api/adminApi";
 import { AdminLayout, Button, Card, ConfirmButton, Modal } from "../../../components/ui";
+import { useAuth } from "../../../auth/AuthContext";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { errorDetail } from "../../../utils/errorDetail";
 
@@ -12,6 +13,9 @@ export default function SubjectsPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const { t } = useLanguage();
+  // Fanlar hamma tashkilotga umumiy: nomini o'zgartirish / o'chirish faqat bosh adminda.
+  const { user } = useAuth();
+  const canEditShared = !user?.school_id;
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
@@ -149,7 +153,7 @@ export default function SubjectsPage() {
                     {rowError[s.id]}
                   </p>
                 )}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", marginTop: "auto" }}>
+                {canEditShared && <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", marginTop: "auto" }}>
                   <Button variant="ghost" size="sm" onClick={() => startEdit(s)}>
                     {t("common.edit")}
                   </Button>
@@ -158,7 +162,7 @@ export default function SubjectsPage() {
                     confirmLabel={t("common.confirmDelete")}
                     onConfirm={() => handleDelete(s.id)}
                   />
-                </div>
+                </div>}
               </div>
             )
           )}

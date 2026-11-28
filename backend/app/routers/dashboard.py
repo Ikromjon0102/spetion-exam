@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.timeutil import aware
 from app.db.base import get_db
+from app.core.scope import admin_school_id, school_class_ids
 from app.dependencies import require_role
 from app.models.attempt import AttemptStatus, ExamAttempt
 from app.models.exam import ExamStatus
@@ -46,7 +47,11 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(require_ro
         and aware(e.start_at) <= now < aware(e.end_at)
     ]
 
-    class_sizes = dict(db.query(Student.class_id, func.count(Student.id)).group_by(Student.class_id).all())
+    sid = admin_school_id(user)                                # maktab admini: faqat o'z maktabi soni
+    size_query = db.query(Student.class_id, func.count(Student.id)).group_by(Student.class_id)
+    if sid is not None:
+        size_query = size_query.filter(Student.class_id.in_(school_class_ids(sid)))
+    class_sizes = dict(size_query.all())
 
     by_exam: dict[int, dict[str, int]] = {e.id: {} for e in live_exams}
     if live_exams:
@@ -59,7 +64,10 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(require_ro
             by_exam[exam_id][attempt_status.value] = n
 
     subject_names = dict(db.query(Subject.id, Subject.name).all())
-    class_names = dict(db.query(Class.id, Class.display_name).all())
+    class_query = db.query(Class.id, Class.display_name)
+    if sid is not None:
+        class_query = class_query.filter(Class.school_id == sid)
+    class_names = dict(class_query.all())
 
     live = []
     for exam in live_exams:
@@ -99,7 +107,14 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(require_ro
             classes=len(class_names),
             subjects=len(subject_names),
             students=sum(class_sizes.values()),
-            teachers=db.query(func.count(Teacher.id)).scalar() or 0,
+            teachers=_teacher_count(db, user),
         ),
         students_per_class=per_class,
     )
+
+
+def _teacher_count(db: Session, user: User) -> int:
+    if admin_school_id(user) is None:
+        return db.query(func.count(Teacher.id)).scalar() or 0
+    from app.routers.admin_management import _school_teachers_query
+    return _school_teachers_query(db, user).count()

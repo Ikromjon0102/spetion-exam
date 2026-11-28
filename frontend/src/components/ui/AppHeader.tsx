@@ -37,7 +37,7 @@ export default function AppHeader() {
               <Link to="/change-password" className="body-sm sp-header__link">
                 {t("header.changePassword")}
               </Link>
-              <span className="body-sm ink-muted sp-header__name">{user.full_name}</span>
+              <span className="body-sm ink-muted sp-header__name">{user.full_name}{user.school_name ? ` · ${user.school_name}` : ""}</span>
               <Button variant="ghost" size="sm" onClick={handleLogout}>
                 {t("header.logout")}
               </Button>
